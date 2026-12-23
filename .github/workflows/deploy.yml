@@ -1,0 +1,99 @@
+name: Deploy CV to cPanel
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-cv-cpanel
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout del proyecto
+        uses: actions/checkout@v4
+
+      - name: Validar secrets de despliegue
+        env:
+          CV_FTP_SERVER: ${{ secrets.CV_FTP_SERVER }}
+          CV_FTP_USERNAME: ${{ secrets.CV_FTP_USERNAME }}
+          CV_FTP_PASSWORD: ${{ secrets.CV_FTP_PASSWORD }}
+          CV_FTP_SERVER_DIR: ${{ secrets.CV_FTP_SERVER_DIR }}
+        run: |
+          missing=0
+          for name in CV_FTP_SERVER CV_FTP_USERNAME CV_FTP_PASSWORD CV_FTP_SERVER_DIR; do
+            if [ -z "${!name}" ]; then
+              echo "Falta el secret ${name}"
+              missing=1
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then
+            exit 1
+          fi
+          case "${CV_FTP_SERVER_DIR}" in
+            */) ;;
+            *)
+              echo "CV_FTP_SERVER_DIR debe terminar en /"
+              exit 1
+              ;;
+          esac
+          if [ "${CV_FTP_SERVER_DIR}" = "/" ] || [ "${CV_FTP_SERVER_DIR}" = "./" ]; then
+            echo "CV_FTP_SERVER_DIR no puede ser la raiz FTP de la cuenta"
+            exit 1
+          fi
+
+      - name: Preparar paquete publico
+        run: |
+          rm -rf .deploy
+          mkdir -p .deploy/public/assets
+          cp index.html .deploy/public/
+          cp -a assets/css .deploy/public/assets/
+          cp -a assets/js .deploy/public/assets/
+          cp -a assets/img .deploy/public/assets/
+          cp -a assets/vendor .deploy/public/assets/
+
+      - name: Verificar paquete publico
+        run: |
+          test -s .deploy/public/index.html
+          test -s .deploy/public/assets/css/style.css
+          test -s .deploy/public/assets/js/main.js
+          test -s .deploy/public/assets/img/jaime.jpg
+          test -s .deploy/public/assets/img/favicon.png
+          test -s .deploy/public/assets/vendor/bootstrap/css/bootstrap.min.css
+          test -s .deploy/public/assets/vendor/jquery/jquery.min.js
+          grep -q "Jaime Santana | Desarrollo de software y portafolio" .deploy/public/index.html
+          test ! -e .deploy/public/assets/gsap-member
+          test ! -e .deploy/public/docs
+          test ! -e .deploy/public/forms
+          test ! -e .deploy/public/home.html
+          test ! -e .deploy/public/me.md
+
+      - name: Deploy del CV por FTPS
+        uses: SamKirkland/FTP-Deploy-Action@v4.4.0
+        with:
+          server: ${{ secrets.CV_FTP_SERVER }}
+          username: ${{ secrets.CV_FTP_USERNAME }}
+          password: ${{ secrets.CV_FTP_PASSWORD }}
+          protocol: ftps
+          port: 21
+          timeout: 120000
+          local-dir: ./.deploy/public/
+          server-dir: ${{ secrets.CV_FTP_SERVER_DIR }}
+          state-name: .ftp-deploy-sync-state.json
+          exclude: |
+            **/.git*
+            **/.git*/**
+            **/gsap-member/**
+            .ftp-deploy-sync-state*.json
+
+      - name: Verificar sitio publicado
+        run: |
+          html="$(curl --fail-with-body -sS --retry 5 --retry-delay 5 --retry-all-errors https://jaime.santana.ec/)"
+          printf '%s' "$html" | grep -q "Jaime Santana | Desarrollo de software y portafolio"
+          curl --fail -sS --retry 5 --retry-delay 5 --retry-all-errors -o /dev/null https://jaime.santana.ec/assets/css/style.css
+          curl --fail -sS --retry 5 --retry-delay 5 --retry-all-errors -o /dev/null https://jaime.santana.ec/assets/js/main.js
