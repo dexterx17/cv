@@ -3,7 +3,8 @@
 ## Resumen
 
 Este repositorio publica el sitio estático de [https://jaime.santana.ec](https://jaime.santana.ec)
-en la cuenta cPanel de `santana.ec`.
+en la cuenta cPanel de HostDime que sirve ese subdominio. `santana.ec` está
+en otro servidor y no es el host FTP del CV.
 
 El workflow [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml)
 se ejecuta en cada push a `main`. También puede lanzarse a mano con
@@ -29,10 +30,14 @@ No se publican `.github/`, `docs/`, `me.md`, `Readme.md`, `home.html`, `src/`,
 
 En `dexterx17/cv` → **Settings → Secrets and variables → Actions**, crear:
 
-- `CV_FTP_SERVER`: host FTP de la cuenta
+- `CV_FTP_SERVER`: `jaime.santana.ec`
 - `CV_FTP_USERNAME`: usuario FTP de despliegue
 - `CV_FTP_PASSWORD`: contraseña FTP de despliegue
 - `CV_FTP_SERVER_DIR`: carpeta remota del document root de `jaime.santana.ec`
+
+`ftp.santana.ec` no existe en DNS y no debe usarse como host FTP. El
+workflow resuelve `CV_FTP_SERVER` antes de conectar y falla si el nombre no
+existe.
 
 `CV_FTP_SERVER_DIR` debe terminar en `/`, por ejemplo `/jaime.santana.ec/`.
 Copiar la ruta real desde cPanel (**Domains** / **Subdomains**). Un valor
@@ -83,8 +88,13 @@ detiene si alguno falta.
 
 ### FTPS no conecta
 
-Probar de nuevo. Si el error es de TLS o de certificado, documentar el
-fallback a `protocol: ftp` y relanzar. No poner la contraseña en el YAML.
+Si el log dice `ENOTFOUND` o que el servidor no existe, revisar
+`CV_FTP_SERVER`. El valor válido es `jaime.santana.ec`. `ftp.santana.ec` no
+resuelve.
+
+Si el DNS ya responde y el error es de TLS o de certificado, probar de
+nuevo. El fallback documentado es cambiar `protocol: ftps` por
+`protocol: ftp` y relanzar. No poner la contraseña en el YAML.
 
 ### El sitio no cambia
 

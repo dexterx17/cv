@@ -46,6 +46,12 @@ jobs:
             echo "CV_FTP_SERVER_DIR no puede ser la raiz FTP de la cuenta"
             exit 1
           fi
+          if getent hosts "${CV_FTP_SERVER}" >/dev/null; then
+            echo "CV_FTP_SERVER resolvio en DNS"
+          else
+            echo "CV_FTP_SERVER no existe en DNS"
+            exit 1
+          fi
 
       - name: Preparar paquete publico
         run: |
